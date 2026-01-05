@@ -8,6 +8,6 @@
     "service_worker": "background.js"
   },
   "action": {
-    "default_icon": "images/bet.png"
+    "default_icon": "images/ib-roulette-128.png"
   }
 }
