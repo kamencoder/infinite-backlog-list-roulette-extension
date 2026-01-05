@@ -2,7 +2,6 @@
 
 // Globals to track changes so we can clean up on navigation
 window.__iblr_modified = window.__iblr_modified || [];
-window.__iblr_confetti = window.__iblr_confetti || null;
 
 function resetModifiedStylesAndCleanup() {
   try {
@@ -19,31 +18,10 @@ function resetModifiedStylesAndCleanup() {
       });
       window.__iblr_modified.length = 0;
     }
-
-    // Stop and remove confetti canvas and listeners
-    if (window.__iblr_confetti) {
-      try {
-        const state = window.__iblr_confetti;
-        if (state.rafId) cancelAnimationFrame(state.rafId);
-        if (state.resizeHandler && state.canvas) window.removeEventListener('resize', state.resizeHandler);
-        if (state.canvas && state.canvas.parentNode) state.canvas.parentNode.removeChild(state.canvas);
-      } catch (e) {
-        // ignore
-      }
-      window.__iblr_confetti = null;
-    }
   } catch (e) {
     // defensive: do not throw during unload
   }
 }
-
-// Run cleanup when navigating away / unloading / SPA navigation
-window.addEventListener('beforeunload', resetModifiedStylesAndCleanup);
-window.addEventListener('pagehide', resetModifiedStylesAndCleanup);
-window.addEventListener('popstate', resetModifiedStylesAndCleanup);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') resetModifiedStylesAndCleanup();
-});
 
 function randomIntFromInterval(min, max) { // min and max included
   return Math.floor(Math.random() * (max - min + 1) + min);
@@ -61,7 +39,7 @@ function launchConfetti() {
   canvas.width = W;
   canvas.height = H;
 
-    const maxConfetti = 100;
+    const maxConfetti = 80;
     const particles = [];
     const colors = ["#ff5252", "#ffeb3b", "#4caf50", "#03a9f4", "#ff9800", "#e91e63", "#00e676"];
 
@@ -70,17 +48,17 @@ function launchConfetti() {
         this.color = colors[Math.floor(Math.random() * colors.length)];
         this.x = Math.random() * W;
         this.y = Math.random() * H - H; // Start above the canvas
-        this.r = Math.random() * 6 + 4; // Radius between 4 and 10
-        this.tilt = Math.floor(Math.random() * 10) - 10;
-        this.tiltAngleIncremental = Math.random() * 0.05 + 0.01;
+        this.r = Math.random() * 10 + 6; // Radius between ~6 and 16 (bigger confetti)
+        this.tilt = Math.floor(Math.random() * 12) - 6;
+        this.tiltAngleIncremental = Math.random() * 0.2 + 0.05; // faster tilt
         this.tiltAngle = 0;
-        this.gravity = 0.5; // Simulate gravity
-        this.speed = Math.random() * 3 + 1;
+        this.gravity = 0.5;
+        this.speed = Math.random() * 5 + 2;
     }
 
     Confetto.prototype.draw = function() {
         ctx.beginPath();
-        ctx.lineWidth = this.r / 2;
+      ctx.lineWidth = Math.max(1, this.r / 1.5);
         ctx.strokeStyle = this.color;
         // Simple line shape for efficiency
         ctx.moveTo(this.x + this.tilt + this.r / 4, this.y);
@@ -102,14 +80,18 @@ function launchConfetti() {
     };
 
     function render() {
-        ctx.clearRect(0, 0, W, H);
-        for (let i = 0; i < particles.length; i++) {
-            particles[i].update();
-            particles[i].draw();
-        }
-      // store RAF id so we can cancel it later
-      if (window.__iblr_confetti) window.__iblr_confetti.rafId = requestAnimationFrame(render);
-      else requestAnimationFrame(render);
+      ctx.clearRect(0, 0, W, H);
+      for (let i = 0; i < particles.length; i++) {
+        particles[i].update();
+        particles[i].draw();
+      }
+    }
+
+    // Animation loop using requestAnimationFrame for smooth motion
+    let animationId = null;
+    function step() {
+      render();
+      animationId = requestAnimationFrame(step);
     }
 
     // Initialize particles
@@ -126,25 +108,18 @@ function launchConfetti() {
     };
     window.addEventListener("resize", resizeHandler);
 
-    // expose confetti state for cleanup
-    window.__iblr_confetti = { canvas, rafId: null, resizeHandler };
-
     // Start the animation loop
-    render();
+    step();
 
     // Remove canvas after a short while to avoid leftover elements
-    const removeTimer = setTimeout(() => {
+    setTimeout(() => {
       try {
-        if (window.__iblr_confetti) {
-          if (window.__iblr_confetti.rafId) cancelAnimationFrame(window.__iblr_confetti.rafId);
-          if (window.__iblr_confetti.resizeHandler) window.removeEventListener('resize', window.__iblr_confetti.resizeHandler);
-        }
+        if (animationId) cancelAnimationFrame(animationId);
         if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
       } catch (e) {
         // ignore
       }
-      window.__iblr_confetti = null;
-    }, 10000);
+    }, 8000);
 }
 
 function startRoulette(){
