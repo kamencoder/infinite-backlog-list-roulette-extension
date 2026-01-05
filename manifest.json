@@ -1,7 +1,7 @@
 {
   "name": "Infinite Backlog List Roulette",
   "description": "Chrome extension to randomly select an item from a List on Infinite Backlog.",
-  "version": "1.0",
+  "version": "1.0.1",
   "manifest_version": 3,
   "permissions": ["activeTab", "scripting"],
   "background": {
