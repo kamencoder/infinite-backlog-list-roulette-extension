@@ -1,5 +1,50 @@
 // content.js
 
+// Globals to track changes so we can clean up on navigation
+window.__iblr_modified = window.__iblr_modified || [];
+window.__iblr_confetti = window.__iblr_confetti || null;
+
+function resetModifiedStylesAndCleanup() {
+  try {
+    // Restore any modified element styles
+    if (window.__iblr_modified && window.__iblr_modified.length) {
+      window.__iblr_modified.forEach(item => {
+        try {
+          if (!item.el) return;
+          if (typeof item.prevBorder !== 'undefined') item.el.style.border = item.prevBorder;
+          if (typeof item.prevOutline !== 'undefined') item.el.style.outline = item.prevOutline;
+        } catch (e) {
+          // ignore per-element errors
+        }
+      });
+      window.__iblr_modified.length = 0;
+    }
+
+    // Stop and remove confetti canvas and listeners
+    if (window.__iblr_confetti) {
+      try {
+        const state = window.__iblr_confetti;
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        if (state.resizeHandler && state.canvas) window.removeEventListener('resize', state.resizeHandler);
+        if (state.canvas && state.canvas.parentNode) state.canvas.parentNode.removeChild(state.canvas);
+      } catch (e) {
+        // ignore
+      }
+      window.__iblr_confetti = null;
+    }
+  } catch (e) {
+    // defensive: do not throw during unload
+  }
+}
+
+// Run cleanup when navigating away / unloading / SPA navigation
+window.addEventListener('beforeunload', resetModifiedStylesAndCleanup);
+window.addEventListener('pagehide', resetModifiedStylesAndCleanup);
+window.addEventListener('popstate', resetModifiedStylesAndCleanup);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') resetModifiedStylesAndCleanup();
+});
+
 function randomIntFromInterval(min, max) { // min and max included
   return Math.floor(Math.random() * (max - min + 1) + min);
 }
@@ -62,7 +107,9 @@ function launchConfetti() {
             particles[i].update();
             particles[i].draw();
         }
-        requestAnimationFrame(render);
+      // store RAF id so we can cancel it later
+      if (window.__iblr_confetti) window.__iblr_confetti.rafId = requestAnimationFrame(render);
+      else requestAnimationFrame(render);
     }
 
     // Initialize particles
@@ -71,25 +118,41 @@ function launchConfetti() {
     }
 
     // Handle window resize
-    window.addEventListener("resize", () => {
-        W = window.innerWidth;
-        H = window.innerHeight;
-        canvas.width = W;
-        canvas.height = H;
-    });
+    const resizeHandler = () => {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W;
+      canvas.height = H;
+    };
+    window.addEventListener("resize", resizeHandler);
+
+    // expose confetti state for cleanup
+    window.__iblr_confetti = { canvas, rafId: null, resizeHandler };
 
     // Start the animation loop
     render();
 
     // Remove canvas after a short while to avoid leftover elements
-    setTimeout(() => {
-      if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
-      // stop animation by cancelling next frame (optional since canvas removed)
+    const removeTimer = setTimeout(() => {
+      try {
+        if (window.__iblr_confetti) {
+          if (window.__iblr_confetti.rafId) cancelAnimationFrame(window.__iblr_confetti.rafId);
+          if (window.__iblr_confetti.resizeHandler) window.removeEventListener('resize', window.__iblr_confetti.resizeHandler);
+        }
+        if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+      } catch (e) {
+        // ignore
+      }
+      window.__iblr_confetti = null;
     }, 10000);
 }
 
 function startRoulette(){
   console.log("Starting Roulette...");
+  // Reset previous styles
+  resetModifiedStylesAndCleanup();
+
+  // Find game cover elements
   const games = document.querySelectorAll('.game-cover');
   
   const totalGames = games.length;
@@ -109,18 +172,31 @@ function startRoulette(){
   }
   console.log(`Game Name: ${pickedGameName}`);  
 
+  try {
+    // Save previous styles so we can restore them later
+    const prevBorder = pickedGame.style.border || '';
+    const prevOutline = pickedGame.style.outline || '';
+    window.__iblr_modified.push({ el: pickedGame, prevBorder, prevOutline });
+  } catch (e) {
+    // ignore
+  }
+
   pickedGame.style.border = "5px solid black";
   pickedGame.style.outline = "5px solid #ebd234"; 
   pickedGame.scrollIntoView({ behavior: 'smooth', block: 'center' })
   setTimeout(() => {
     launchConfetti();
-  }, 1000);  
+  }, 1000);
+
+  
+    
 }
 
-chrome.runtime.onMessage.addListener(
-  function(request, sender, sendResponse) {
+if (!window.__iblr_listener_added) {
+  chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
     if (request.action === "start_roulette") {
       startRoulette();
     }
-  }
-);
+  });
+  window.__iblr_listener_added = true;
+}
