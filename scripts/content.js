@@ -43,54 +43,89 @@ function launchConfetti() {
     const particles = [];
     const colors = ["#ff5252", "#ffeb3b", "#4caf50", "#03a9f4", "#ff9800", "#e91e63", "#00e676"];
 
-    // Confetti particle class
+    // Confetti particle class with fade support
     function Confetto() {
-        this.color = colors[Math.floor(Math.random() * colors.length)];
-        this.x = Math.random() * W;
-        this.y = Math.random() * H - H; // Start above the canvas
-        this.r = Math.random() * 10 + 6; // Radius between ~6 and 16 (bigger confetti)
-        this.tilt = Math.floor(Math.random() * 12) - 6;
-        this.tiltAngleIncremental = Math.random() * 0.2 + 0.05; // faster tilt
-        this.tiltAngle = 0;
-        this.gravity = 0.5;
-        this.speed = Math.random() * 5 + 2;
+      this.color = colors[Math.floor(Math.random() * colors.length)];
+      this.x = Math.random() * W;
+      this.y = Math.random() * H - H; // Start above the canvas
+      this.r = Math.random() * 10 + 6; // Radius between ~6 and 16 (bigger confetti)
+      this.tilt = Math.floor(Math.random() * 12) - 6;
+      this.tiltAngleIncremental = Math.random() * 0.2 + 0.05; // faster tilt
+      this.tiltAngle = 0;
+      this.gravity = 0.5;
+      this.speed = Math.random() * 5 + 2;
+      this.alpha = 1; // opacity for fade
+      this.life = Math.random() * 3000 + 2000; // ms before fade starts
+      this.age = 0; // ms
+      this.fadeDuration = 1000; // ms to fade out
+      this.fading = false;
     }
 
     Confetto.prototype.draw = function() {
-        ctx.beginPath();
+      ctx.save();
+      ctx.globalAlpha = this.alpha;
+      ctx.beginPath();
       ctx.lineWidth = Math.max(1, this.r / 1.5);
-        ctx.strokeStyle = this.color;
-        // Simple line shape for efficiency
-        ctx.moveTo(this.x + this.tilt + this.r / 4, this.y);
-        ctx.lineTo(this.x + this.tilt, this.y + this.tilt + this.r / 4);
-        ctx.stroke();
+      ctx.strokeStyle = this.color;
+      // Simple line shape for efficiency
+      ctx.moveTo(this.x + this.tilt + this.r / 4, this.y);
+      ctx.lineTo(this.x + this.tilt, this.y + this.tilt + this.r / 4);
+      ctx.stroke();
+      ctx.restore();
     };
 
-    Confetto.prototype.update = function() {
-        this.y += this.speed + this.gravity;
-        this.tiltAngle += this.tiltAngleIncremental;
-        this.tilt = Math.sin(this.tiltAngle);
-        
-        // If confetti goes off screen, reset its position
-        if (this.y > H) {
-            this.y = -30;
-            this.x = Math.random() * W;
-            this.color = colors[Math.floor(Math.random() * colors.length)];
+    Confetto.prototype.reset = function() {
+      this.y = -30;
+      this.x = Math.random() * W;
+      this.color = colors[Math.floor(Math.random() * colors.length)];
+      this.alpha = 1;
+      this.age = 0;
+      this.fading = false;
+      this.tiltAngle = 0;
+    };
+
+    // dt is milliseconds since last update
+    Confetto.prototype.update = function(dt) {
+      // scale movement roughly relative to 60fps baseline (16ms)
+      const factor = dt / 16;
+      this.y += (this.speed + this.gravity) * factor;
+      this.tiltAngle += this.tiltAngleIncremental * factor;
+      this.tilt = Math.sin(this.tiltAngle);
+
+      this.age += dt;
+
+      // If confetti goes off screen, trigger fade instead of instant reset
+      if (this.y > H && !this.fading) {
+        this.fading = true;
+        // force fade to start now
+        this.age = this.life;
+      }
+
+      if (this.age >= this.life) {
+        const fadeProgress = (this.age - this.life) / this.fadeDuration;
+        this.alpha = Math.max(0, 1 - fadeProgress);
+        if (this.alpha <= 0) {
+          this.reset();
         }
+      }
     };
 
-    function render() {
+    function render(dt) {
       ctx.clearRect(0, 0, W, H);
       for (let i = 0; i < particles.length; i++) {
-        particles[i].update();
+        particles[i].update(dt);
         particles[i].draw();
       }
     }
 
     // Animation loop using requestAnimationFrame for smooth motion
     let animationId = null;
-    function step() {
-      render();
+    let lastTime = performance.now();
+    function step(timestamp) {
+      if (!timestamp) timestamp = performance.now();
+      const dt = timestamp - lastTime;
+      lastTime = timestamp;
+      render(dt);
       animationId = requestAnimationFrame(step);
     }
 
@@ -109,17 +144,35 @@ function launchConfetti() {
     window.addEventListener("resize", resizeHandler);
 
     // Start the animation loop
-    step();
+    lastTime = performance.now();
+    animationId = requestAnimationFrame(step);
 
-    // Remove canvas after a short while to avoid leftover elements
+    // Remove canvas after a short while to avoid leftover elements.
+    // Fade the canvas out instead of removing instantly.
     setTimeout(() => {
       try {
-        if (animationId) cancelAnimationFrame(animationId);
-        if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        // Fade out
+        canvas.style.transition = 'opacity 0.8s ease';
+        // ensure starting opacity
+        canvas.style.opacity = '1';
+        // trigger fade
+        requestAnimationFrame(() => {
+          canvas.style.opacity = '0';
+        });
+
+        // After fade completes, cancel animation and remove canvas
+        setTimeout(() => {
+          try {
+            if (animationId) cancelAnimationFrame(animationId);
+            if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+          } catch (e) {
+            // ignore
+          }
+        }, 900);
       } catch (e) {
         // ignore
       }
-    }, 8000);
+    }, 3500);
 }
 
 function startRoulette(){
@@ -161,7 +214,7 @@ function startRoulette(){
   pickedGame.scrollIntoView({ behavior: 'smooth', block: 'center' })
   setTimeout(() => {
     launchConfetti();
-  }, 1000);
+  }, 500);
 
   
     
